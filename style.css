@@ -44,3 +44,13 @@ dialog.desk {margin:auto;width:min(92vw,420px);max-height:90dvh;overflow:auto;pa
 dialog.desk::backdrop {background:#020617cf}
 dialog.desk p {margin:.75rem 0;overflow-wrap:anywhere}
 dialog.desk canvas {width:100%;height:auto;border-radius:10px;margin:.55rem 0}
+
+.pair-actions {display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.pair-actions button {min-height:44px;background:#30224d;border:1px solid #664697;border-radius:12px;color:#e9d5ff;font-size:.78rem;font-weight:700}
+.pair-actions button:last-child {background:#112f42;color:#a5f3fc;border-color:#225b70}
+.pair-actions button:active {transform:scale(.98)}
+#pairHint {color:#b6c5d9;font-size:.72rem;text-align:center;margin-top:.45rem}
+.rarity {display:inline-block;font-size:.6rem;letter-spacing:.035em;font-weight:800;padding:.12rem .36rem;border-radius:6px;background:#1e293b;color:#cbd5e1;margin:.18rem 0}
+.rarity[data-tier="Rare"] {background:#0c3850;color:#7dd3fc}
+.rarity[data-tier="Epic"] {background:#392353;color:#d8b4fe}
+.rarity[data-tier="Legendary"] {background:#483116;color:#fcd34d}

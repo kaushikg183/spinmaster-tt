@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write      # lets the build publish the public download (Releases)
+  contents: read
 
 jobs:
   build:
@@ -14,7 +14,9 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Prepare www folder
         run: |
@@ -22,6 +24,7 @@ jobs:
           for f in index.html sports.js table-tennis.js results.js matchday.js safety.js style.css manifest.json service-worker.js fb.js firebase-config.js icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
             if [ -f "$f" ]; then cp "$f" www/; else echo "note: $f not found, skipping"; fi
           done
+          cp *.woff2 www/
           cp *.woff2 www/fonts/
 
       - name: Set up Node.js
@@ -30,55 +33,34 @@ jobs:
           node-version: 20
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: 17
           distribution: temurin
 
-      # A fixed signing key means: new APKs install over the old app (your data stays),
-      # and Google sign-in keeps working because the SHA-1 never changes.
-      - name: Use the fixed signing key
+      # Preserve the existing app identity until users can migrate to a private key.
+      - name: Verify signing certificate and Google client
         run: |
-          if [ -f debug.keystore ]; then
-            mkdir -p ~/.android
-            cp debug.keystore ~/.android/debug.keystore
-            if keytool -list -keystore ~/.android/debug.keystore -storepass android > /dev/null 2>&1; then
-              echo "Using the fixed debug.keystore from the repo. Its SHA-1 is:"
-              keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep "SHA1"
-            else
-              echo "debug.keystore could not be read, using a temporary key instead"
-              rm -f ~/.android/debug.keystore
-            fi
-          else
-            echo "No debug.keystore in the repo, using a temporary key (updates will need an uninstall first)"
-          fi
+          set -euo pipefail
+          keytool -exportcert -alias androiddebugkey -keystore debug.keystore -storepass android -file "$RUNNER_TEMP/app.der"
+          echo "5cb270ec8771dc4751ba9ea4d0efd795011a58cc6c39fad8102d0965278cd520  $RUNNER_TEMP/app.der" | sha256sum --check
+          export CERT_SHA1=$(sha1sum "$RUNNER_TEMP/app.der" | cut -d' ' -f1)
+          node <<'EOF'
+          const config = require('./google-services.json');
+          const pkg = 'com.spinmaster.tt';
+          const app = config.client.find(c => c.client_info.android_client_info?.package_name === pkg);
+          if (!app?.oauth_client.some(c => c.client_type === 1 && c.android_info.package_name === pkg &&
+              c.android_info.certificate_hash.toLowerCase() === process.env.CERT_SHA1) ||
+              !app.oauth_client.some(c => c.client_type === 3))
+            throw Error('Missing matching Android or web OAuth client');
+          EOF
 
       # Capacitor is pinned to v6 (built for Gradle 8.2 / JDK 17).
       - name: Install Capacitor
         run: |
           npm init -y
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
-          if [ -f google-services.json ]; then
-            cat > check-gs.js <<'EOF'
-          const j = JSON.parse(require('fs').readFileSync('google-services.json', 'utf8'));
-          const apps = (j.client || []).filter(c => c.client_info && c.client_info.android_client_info && c.client_info.android_client_info.package_name === 'com.spinmaster.tt');
-          if (!apps.length) { console.log('PROBLEM: google-services.json has no Android app with package com.spinmaster.tt'); process.exit(1); }
-          if (!apps.some(c => (c.oauth_client || []).some(o => o.client_type === 3))) { console.log('PROBLEM: google-services.json has no Google web client. Turn on Google in Authentication, add the SHA-1 to the Android app, then download the file again'); process.exit(2); }
-          EOF
-            if node check-gs.js; then
-              echo "google-services.json looks good: adding native Google sign-in"
-              npm install @capacitor-firebase/authentication@6 firebase@10
-              # safety net: a Google sign-in problem must never stop the whole app from opening
-              P=node_modules/@capacitor-firebase/authentication/android/src/main/java/io/capawesome/capacitorjs/plugins/firebase/authentication/FirebaseAuthenticationPlugin.java
-              sed -i 's#implementation = new FirebaseAuthentication(this, config);#try { implementation = new FirebaseAuthentication(this, config); } catch (Throwable t) { android.util.Log.e("SpinMaster", "Google sign-in disabled", t); }#' "$P"
-              grep -q "Google sign-in disabled" "$P" && echo "safety net applied" || echo "note: safety net not applied"
-            else
-              echo "WARNING: skipping native Google sign-in because google-services.json is not usable (see PROBLEM above). Email login still works."
-              rm -f google-services.json
-            fi
-          else
-            echo "No google-services.json: building without native Google sign-in (email login still works)"
-          fi
+          npm install @capacitor-firebase/authentication@6.3.1 firebase@10
 
       - name: Initialize Capacitor
         run: |
@@ -89,24 +71,45 @@ jobs:
           sed -i "s/versionCode 1$/versionCode $((GITHUB_RUN_NUMBER + 1))/" android/app/build.gradle
           if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
           npx cap sync android
+          # Otherwise the plugin uses compileOnly and Google login fails at runtime.
+          echo 'ext.rgcfaIncludeGoogle = true' >> android/variables.gradle
 
       - name: Build APK with Gradle
         run: |
           cd android
           sed -i 's#distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.9-bin.zip#' gradle/wrapper/gradle-wrapper.properties
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
+      - name: Align, sign and verify the non-debuggable release
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$tools/zipalign" -f -P 16 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out SpinMaster-TT.apk aligned.apk
+          python3 tests/apk.py SpinMaster-TT.apk
+          "$tools/apksigner" verify --verbose --print-certs SpinMaster-TT.apk
+          "$tools/aapt" dump badging SpinMaster-TT.apk > badging.txt
+          if grep -q 'application-debuggable' badging.txt; then exit 1; fi
+          unzip -p SpinMaster-TT.apk assets/capacitor.plugins.json | grep -q FirebaseAuthenticationPlugin
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: SpinMaster-TT-debug.apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: SpinMaster-TT
+          path: SpinMaster-TT.apk
 
-      # A public link that works without any login:
-      # https://github.com/<you>/<repo>/releases/latest/download/SpinMaster-TT.apk
-      - name: Name the APK for download
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk SpinMaster-TT.apk
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SpinMaster-TT
+      - name: Generate checksum
+        run: sha256sum SpinMaster-TT.apk > SpinMaster-TT.apk.sha256
 
       - name: Publish the public download (GitHub Release)
         uses: softprops/action-gh-release@v2
@@ -114,7 +117,9 @@ jobs:
           tag_name: latest
           name: SpinMaster TT build ${{ github.run_number }}
           make_latest: true
-          files: SpinMaster-TT.apk
+          files: |
+            SpinMaster-TT.apk
+            SpinMaster-TT.apk.sha256
           body: |
             Download **SpinMaster-TT.apk** below and open it on your Android phone.
             If Android asks, allow installs from your browser or file manager. Your data stays when you update.

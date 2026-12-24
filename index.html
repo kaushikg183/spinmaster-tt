@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SpinMaster TT">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="spinmaster-build" content="15">
+  <meta name="spinmaster-build" content="16">
   <title>SpinMaster - Table Tennis Match Scorer</title>
   <!-- Tailwind CSS -->
     <link rel="stylesheet" href="style.css">
@@ -470,7 +470,11 @@
         <p class="text-[10px] text-slate-500 leading-relaxed">Pick registered players so their wins, losses and ELO update after the match. A name you simply type plays as a guest. Tap <b class="text-slate-300">+ New</b> to register someone on the spot.</p>
 
         <div id="autoBalanceWrap" class="hidden">
-          <button type="button" id="btnAutoBalance" class="w-full py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-xs font-bold transition">⚖️ Auto-balance teams (pick 4 players first)</button>
+          <div class="pair-actions">
+            <button type="button" id="btnAutoBalance">⚖ Auto-balance</button>
+            <button type="button" id="btnShuffle">⇄ Shuffle partners</button>
+          </div>
+          <p id="pairHint" role="status">Pick four registered players to balance teams or change partners.</p>
         </div>
 
         <div id="winChanceBox" class="hidden bg-slate-800/60 border border-slate-700/80 rounded-xl p-3 space-y-2">
@@ -3312,7 +3316,7 @@
     (unlockedList || []).forEach((u) => {
       const d = document.createElement('div');
       d.className = 'badge-unlock flex items-center gap-2 text-xs bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5';
-      d.innerHTML = `<span class="text-lg">${esc(u.icon)}</span><span class="flex-1 min-w-0"><b class="text-amber-200">${esc(u.player)}</b> <span class="text-slate-300">unlocked</span> <b class="text-amber-300">${esc(u.name)}</b></span>`;
+      d.innerHTML = `<span class="text-lg">${esc(u.icon)}</span><span class="flex-1 min-w-0"><b class="text-amber-200">${esc(u.player)}</b> <span class="text-slate-300">unlocked</span> <b class="text-amber-300">${esc(u.name)}</b> <small class="rarity" data-tier="${u.rarity}">${u.rarity}</small></span>`;
       if (bb) bb.appendChild(d);
     });
     if (m && m.rk === 0) { note.textContent = 'Casual match: saved to the history, but it does not change ELO or career records.'; return; }
@@ -3543,8 +3547,13 @@
   async function runAuth(fn, okMsg) {
     if (authBusy) return; authError(''); setAuthBusy(true);
     try { const u = await fn(); g('modalLogin').classList.add('hidden'); toast(okMsg(u)); }
-    catch (e) { authError(SMCloud.friendly(e)); }
-    setAuthBusy(false);
+    catch (e) {
+      const code = String(e?.code || '') + ' ' + String(e?.message || '');
+      if (/12501|SIGN_IN_CANCELLED|popup-closed-by-user/i.test(code)) authError('Sign-in cancelled. Choose an account to try again.');
+      else if (/12500|DEVELOPER_ERROR|\b10:/.test(code)) authError('Google rejected this Android build. Install the latest official APK or use email sign-in.');
+      else if (/popup-blocked|operation-not-supported-in-this-environment/.test(code)) authError('Open SpinMaster in Chrome or Safari and allow pop-ups for this site, or use email sign-in.');
+      else authError(SMCloud.friendly(e));
+    } finally { setAuthBusy(false); }
   }
 
   function bindAccountUI() {
@@ -3565,7 +3574,10 @@
       } else runAuth(() => SMCloud.signIn(email, pw), (u) => `Signed in as ${u.name || u.email}`);
     });
     ['inputLoginEmail', 'inputLoginPassword', 'inputSignUpName'].forEach((id) => g(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') g('btnSubmitEmailLogin').click(); }));
-    g('btnGoogleSignIn').addEventListener('click', () => runAuth(() => SMCloud.google(), (u) => `Signed in as ${u.name || u.email}`));
+    g('btnGoogleSignIn').addEventListener('click', () => runAuth(() => {
+      if (!navigator.onLine) throw {code:'auth/network-request-failed'};
+      return SMCloud.google();
+    }, (u) => `Signed in as ${u.name || u.email}`));
     g('btnForgotPassword').addEventListener('click', async () => {
       const email = g('inputLoginEmail').value.trim();
       if (!email) return authError('Type your email above first, then tap "Forgot?".');
@@ -3751,46 +3763,53 @@
     box.classList.remove('hidden');
   }
 
-  function autoBalance() {
-    const S = SM(), slots = S.SLOTS.filter((s) => s.dbl);
-    const picked = slots.map((s) => S.slotPid(g(s.inp))).filter(Boolean);
-    const uniq = Array.from(new Set(picked));
-    if (uniq.length < 4) { toast('Pick 4 registered players first (in any slots), then tap Auto-balance'); return; }
-    const pl = uniq.map((id) => D().players.find((p) => p.id === id));
-    const splits = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
-    let best = null;
-    splits.forEach((sp) => {
-      const a = avg(sp[0].map((i) => pl[i].rating)), b = avg(sp[1].map((i) => pl[i].rating));
-      const gap = Math.abs(a - b); if (!best || gap < best.gap - 1e-9) best = { sp, gap };
+  function arrangeDoubles(shuffle) {
+    const S = SM(), slots = S.SLOTS.filter(s => s.dbl);
+    const pl = slots.map(slot => {
+      const id = S.slotPid(g(slot.inp));
+      return D().players.find(p => p.id === id);
     });
-    const [ta, tb] = best.sp;
-    const arrangement = [pl[ta[0]], pl[ta[1]], pl[tb[0]], pl[tb[1]]];
+    if (pl.some(p => !p) || new Set(pl).size !== 4) {
+      g('pairHint').textContent = 'Choose four different registered players first.';
+      return;
+    }
+    // There are three distinct pairings. Keep A1 fixed so a side swap
+    // cannot look like a new pairing. Break equal ELO gaps at random.
+    const choices = [[0,1,2,3],[0,2,1,3],[0,3,1,2]].map(order => {
+      const team = order.map(i => pl[i]);
+      const gap = Math.abs(team[0].rating + team[1].rating - team[2].rating - team[3].rating)/2;
+      return {team, gap};
+    });
+    const best = Math.min(...choices.map(c => c.gap));
+    const pool = shuffle ? choices.slice(1) : choices.filter(c => c.gap === best);
+    const {team: arrangement, gap} = pool[Math.floor(Math.random()*pool.length)];
     ['A', 'B'].forEach((t) => { g('inputTeam' + t).value = ''; });
     const order = ['inputA1', 'inputA2', 'inputB1', 'inputB2'];
     order.forEach((id, i) => { const el = g(id); el.value = arrangement[i].name; el.dataset.pid = arrangement[i].id; });
     S.refreshSlotSelects(); updateWinChance();
     const E = eloExpectation([arrangement[0].id, arrangement[1].id], [arrangement[2].id, arrangement[3].id]);
-    toast(`Balanced teams: ${Math.round(E * 100)}% vs ${100 - Math.round(E * 100)}%`);
+    const chance = Math.round(E*100);
+    g('pairHint').textContent = `${shuffle ? 'New partners' : 'Best balance'} · ${gap} ELO gap · ${chance}% vs ${100-chance}%`;
   }
 
   // =====================================================================
   //  ACHIEVEMENTS  (worked out from the match history, so they follow the account)
   // =====================================================================
   const ACH = [
-    { id: 'first', icon: '🏓', name: 'First Rally', desc: 'Play your first match', test: (s) => s.mp >= 1 },
-    { id: 'win1', icon: '🏆', name: 'First Win', desc: 'Win a match', test: (s) => s.wins >= 1 },
-    { id: 'reg', icon: '🎖️', name: 'Regular', desc: 'Play 10 matches', test: (s) => s.mp >= 10, prog: (s) => [s.mp, 10] },
-    { id: 'legend', icon: '🏅', name: 'Club Legend', desc: 'Play 50 matches', test: (s) => s.mp >= 50, prog: (s) => [s.mp, 50] },
-    { id: 'hot', icon: '🔥', name: 'Hot Streak', desc: 'Win 3 matches in a row', test: (s) => s.best >= 3, prog: (s) => [s.best, 3] },
-    { id: 'fire', icon: '⚡', name: 'On Fire', desc: 'Win 5 matches in a row', test: (s) => s.best >= 5, prog: (s) => [s.best, 5] },
-    { id: 'sweep', icon: '🧹', name: 'Clean Sweep', desc: 'Win a best-of-3 or longer without losing a game', test: (s) => s.sweeps >= 1 },
-    { id: 'perfect', icon: '💯', name: 'Perfect Game', desc: 'Win a game 11-0', test: (s) => s.perfect >= 1 },
-    { id: 'giant', icon: '🗡️', name: 'Giant Killer', desc: 'Beat opponents rated 100+ higher', test: (s) => s.giant >= 1 },
-    { id: 'comeback', icon: '🔄', name: 'Comeback', desc: 'Win a match after losing the first game', test: (s) => s.comeback >= 1 },
-    { id: 'escape', icon: '🧗', name: 'Great Escape', desc: 'Win a best-of-5 or longer from 0-2 down', test: (s) => s.escape >= 1 },
-    { id: 'duo', icon: '🤝', name: 'Team Player', desc: 'Win a doubles match', test: (s) => s.dblWins >= 1 },
-    { id: 'champ', icon: '🏟️', name: 'Tournament Champion', desc: 'Win a tournament', test: (s) => s.titles >= 1 },
-    { id: 'rising', icon: '🚀', name: 'Rising Star', desc: 'Climb 50 ELO above your start', test: (s) => s.peakGain >= 50, prog: (s) => [Math.max(0, s.peakGain), 50] }
+    { id: 'first', rarity: 'Common', icon: '🏓', name: 'First Rally', desc: 'Play your first match', test: (s) => s.mp >= 1 },
+    { id: 'win1', rarity: 'Common', icon: '🏆', name: 'First Win', desc: 'Win a match', test: (s) => s.wins >= 1 },
+    { id: 'reg', rarity: 'Rare', icon: '🎖️', name: 'Regular', desc: 'Play 10 matches', test: (s) => s.mp >= 10, prog: (s) => [s.mp, 10] },
+    { id: 'legend', rarity: 'Legendary', icon: '🏅', name: 'Club Legend', desc: 'Play 50 matches', test: (s) => s.mp >= 50, prog: (s) => [s.mp, 50] },
+    { id: 'hot', rarity: 'Rare', icon: '🔥', name: 'Hot Streak', desc: 'Win 3 matches in a row', test: (s) => s.best >= 3, prog: (s) => [s.best, 3] },
+    { id: 'fire', rarity: 'Epic', icon: '⚡', name: 'On Fire', desc: 'Win 5 matches in a row', test: (s) => s.best >= 5, prog: (s) => [s.best, 5] },
+    { id: 'sweep', rarity: 'Common', icon: '🧹', name: 'Clean Sweep', desc: 'Win a best-of-3 or longer without losing a game', test: (s) => s.sweeps >= 1 },
+    { id: 'perfect', rarity: 'Epic', icon: '💯', name: 'Perfect Game', desc: 'Win a game 11-0', test: (s) => s.perfect >= 1 },
+    { id: 'giant', rarity: 'Epic', icon: '🗡️', name: 'Giant Killer', desc: 'Beat opponents rated 100+ higher', test: (s) => s.giant >= 1 },
+    { id: 'comeback', rarity: 'Rare', icon: '🔄', name: 'Comeback', desc: 'Win a match after losing the first game', test: (s) => s.comeback >= 1 },
+    { id: 'escape', rarity: 'Legendary', icon: '🧗', name: 'Great Escape', desc: 'Win a best-of-5 or longer from 0-2 down', test: (s) => s.escape >= 1 },
+    { id: 'duo', rarity: 'Common', icon: '🤝', name: 'Team Player', desc: 'Win a doubles match', test: (s) => s.dblWins >= 1 },
+    { id: 'champ', rarity: 'Legendary', icon: '🏟️', name: 'Tournament Champion', desc: 'Win a tournament', test: (s) => s.titles >= 1 },
+    { id: 'rising', rarity: 'Rare', icon: '🚀', name: 'Rising Star', desc: 'Climb 50 ELO above your start', test: (s) => s.peakGain >= 50, prog: (s) => [Math.max(0, s.peakGain), 50] }
   ];
 
   const parseGames = (m) => (m.g ? m.g.split(',').map((x) => x.split('-').map((n) => +n || 0)) : []);
@@ -3832,7 +3851,7 @@
     const out = [];
     pids.forEach((id) => {
       const had = new Set((before && before[id]) || []), p = D().players.find((x) => x.id === id);
-      earnedFor(id).forEach((aid) => { if (!had.has(aid)) { const a = ACH.find((x) => x.id === aid); out.push({ pid: id, player: p ? p.name : '', icon: a.icon, name: a.name }); } });
+      earnedFor(id).forEach((aid) => { if (!had.has(aid)) { const a = ACH.find((x) => x.id === aid); out.push({ pid: id, player: p ? p.name : '', icon: a.icon, name: a.name, rarity: a.rarity }); } });
     });
     return out;
   }
@@ -3869,6 +3888,7 @@
       return `<div class="rounded-xl border p-2 text-center ${ok ? 'bg-amber-500/10 border-amber-500/30' : 'bg-slate-950 border-slate-800 opacity-60'}" title="${esc(a.desc)}">
         <div class="text-xl ${ok ? '' : 'grayscale'}">${a.icon}</div>
         <div class="text-[10px] font-bold mt-0.5 ${ok ? 'text-amber-200' : 'text-slate-400'}">${esc(a.name)}</div>
+        <small class="rarity" data-tier="${a.rarity}">${a.rarity}</small>
         <div class="text-[9px] text-slate-500 leading-tight mt-0.5">${pr ? `${pr[0]}/${pr[1]}` : esc(a.desc)}</div></div>`;
     }).join('');
   }
@@ -4015,7 +4035,9 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     g('navTabClub').addEventListener('click', () => switchTab('club'));
-    g('btnAutoBalance').addEventListener('click', autoBalance);
+    g('btnAutoBalance').addEventListener('click', () => arrangeDoubles(false));
+    g('btnShuffle').addEventListener('click', () => arrangeDoubles(true));
+    g('viewSetup').addEventListener('input', () => { g('pairHint').textContent = 'Balance by team ELO or shuffle to change partners.'; });
     const setup = g('viewSetup');
     ['click', 'input', 'change'].forEach((ev) => setup.addEventListener(ev, () => setTimeout(() => { updateWinChance(); g('autoBalanceWrap').classList.toggle('hidden', !state.isDoubles); }, 0)));
     g('clubBoard').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openPlayerProfile(b.dataset.open); });
