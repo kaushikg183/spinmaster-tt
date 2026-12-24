@@ -120,6 +120,48 @@ with sync_playwright() as pw:
     assert p.get_by_role('button',name='Edit score').count()==0
     assert p.get_by_role('button',name='Backups',exact=True).count()==0
     assert not errors and not alerts, (errors,alerts)
+    click('Close')
+    run("""() => {
+      const cl=ClubLink.state;
+      cl.user={uid:'user'};
+      cl.member={pid:'Ann',clubId:'test',scorer:true};
+      __SM.D.ns='club_test';
+      window.sent=[];
+      SMCloud.club.submit=async (club,id,item)=>sent.push(item);
+      document.querySelector('#manageResults').click();
+    }""")
+    click('Score a match')
+    p.get_by_label('A1').select_option('Ann')
+    p.get_by_label('B1').select_option('Ben')
+    click('B 0')
+    click('Undo point')
+    p.get_by_label('Best of').select_option('1')
+    for i in range(11):
+        click('A '+str(i))
+    assert p.get_by_label('Game scores').input_value()=='11-0'
+    click('Submit score')
+    assert alerts.pop().startswith('Sent.')
+    click('Confirm this result')
+    answers.append('Wrong side')
+    click('Dispute')
+    assert run('sent.map(x=>x.kind)')==['score','confirm','dispute'],alerts
+    assert run('__SM.D.matches.length===1')
+    click('Close')
+    run("""() => {
+      const cl=ClubLink.state;
+      cl.user={uid:'owner'};
+      cl.member=null;
+      cl.ownerId='c_owner';
+      cl.members=[{pid:'Ann',uid:'user',name:'Ann'}];
+      __SM.D.ns='u_owner';
+      __SM.D.ro=false;
+      SMCloud.club.setScorer=async (...args)=>window.role=args;
+      document.querySelector('#manageResults').click();
+    }""")
+    click('Club scorers')
+    click('Make scorer')
+    assert run('role')==['c_owner','user',True]
+    assert not errors and not alerts, (errors,alerts)
     p.add_init_script("window.Capacitor={isNativePlatform:()=>true,Plugins:{}}")
     p.route('**/releases/latest', lambda r: r.fulfill(json={
         'name':'SpinMaster TT build 20','assets':[{'name':'SpinMaster-TT.apk'}]}))

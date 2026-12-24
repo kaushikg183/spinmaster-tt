@@ -41,7 +41,7 @@ window.TableTennis = (() => {
       if (m.rk === 0) return;   // casual match: saved in the history, counts for nothing
       const A = m.a.ids.map((i) => by.get(i)).filter(Boolean), B = m.b.ids.map((i) => by.get(i)).filter(Boolean);
       A.concat(B).forEach((p) => { m._rb[p.id] = p.rating; });
-      if (A.length && B.length) {
+      if (A.length && B.length && !m.disputed?.length) {
         const avg = (l) => l.reduce((s, p) => s + p.rating, 0) / l.length;
         const ea = 1 / (1 + Math.pow(10, (avg(B) - avg(A)) / 400));
         const d = Math.round(K_FACTOR * ((m.w === 1 ? 1 : 0) - ea));
