@@ -9,7 +9,7 @@
   dialog.id = 'historyDialog';
   dialog.setAttribute('aria-label', 'Match history and backups');
   document.body.append(dialog);
-  const recoveryKey = () => 'sm_recovery_' + D.ns;
+  const recoveryKey = () => TTStore.recoveryPrefix + D.ns;
   const date = ts => new Date(ts).toLocaleString();
   const title = m => m.a.n + ' vs ' + m.b.n;
   const button = (label, action, parent = dialog) => {
@@ -78,27 +78,7 @@
   }
   $('manageResults').onclick = () => { historyView(); dialog.showModal(); };
 
-  function score(m, input) {
-    const gw = [0,0], pt = [0,0], games = [];
-    const need = Math.ceil(m.bo / 2);
-    let rule = m.rule;
-    for (const item of input.split(',')) {
-      if (!/^\s*\d{1,3}\s*-\s*\d{1,3}\s*$/.test(item) || gw.includes(need))
-        throw Error('Enter one score per completed game, ending at the deciding game.');
-      const [a,b] = item.split('-').map(Number);
-      const hi = Math.max(a,b), lo = Math.min(a,b);
-      if (hi === m.tg && hi-lo === 1 && !rule) rule = 1;
-      if (hi > m.tg && !rule) rule = 2;
-      if (a === b || hi !== Math.max(m.tg, lo + (rule || 2)))
-        throw Error('Invalid game for a target of ' + m.tg + '. Check the winning margin.');
-      gw[a>b ? 0 : 1]++;
-      pt[0] += a;
-      pt[1] += b;
-      games.push(a + '-' + b);
-    }
-    if (!gw.includes(need)) throw Error('One side needs ' + need + ' game wins.');
-    return {gw, pt, w: gw.indexOf(need)+1, g: games.join(','), ev: '', rule};
-  }
+  const {score} = TableTennis;
 
   function updateFixture(data, m, remove) {
     for (const t of data.tournaments) {
@@ -195,6 +175,16 @@
   function restore(ns, raw) {
     writable(ns);
     const file = JSON.parse(raw);
+    // Upgrade backups written before sport tags, without skipping validation.
+    const rawData = file.data;
+    if (rawData && rawData.sport === undefined) {
+      TTStore.assertSport(rawData);
+      const {v, ...rest} = rawData;
+      file.data = {v, sport: TTStore.sport, ...rest};
+      for (const key of ['matches','bin','tournaments']) {
+        if (Array.isArray(rest[key])) file.data[key] = rest[key].map(x => ({sport: TTStore.sport, ...x}));
+      }
+    }
     const data = sanitize(file.data);
     const validIds = list => list.every(x => /^[a-zA-Z0-9_-]+$/.test(x.id)) &&
       new Set(list.map(x => x.id)).size === list.length;

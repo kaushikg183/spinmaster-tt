@@ -1,6 +1,7 @@
 """Run from the repo root with Python Playwright and Chromium installed."""
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
+import json
 from shutil import which
 from playwright.sync_api import sync_playwright
 
@@ -13,7 +14,7 @@ with sync_playwright() as pw:
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
     p.route('**/*', lambda r: r.continue_() if '127.0.0.1' in r.request.url else r.abort())
-    p.route('**/index.html', lambda r: r.fulfill(body='<meta name="spinmaster-build" content="13">'))
+    p.route('**/index.html', lambda r: r.fulfill(body='<meta name="spinmaster-build" content="99">'))
     p.goto(f'http://127.0.0.1:{server.server_port}/')
     run = p.evaluate
     assert not errors, errors
@@ -27,6 +28,26 @@ with sync_playwright() as pw:
       s.commit();
       window.before=s.payload();
       document.querySelector('#manageResults').click();
+    }""")
+    assert run("""() => {
+      const s = __SM;
+      if (before.sport !== 'table-tennis' || before.matches[0].sport !== before.sport) return false;
+      const other = SportStore('example');
+      for (const scope of ['users','clubs']) {
+        if (TTStore.documentPath(scope,'u').join('/') !== scope+'/u') return false;
+        if (other.documentPath(scope,'u').join('/') !== scope+'/u/sports/example') return false;
+      }
+      if (TTStore.prefix === other.prefix || TTStore.recoveryPrefix === other.recoveryPrefix) return false;
+      for (const key of ['players','matches','tournaments','bin']) {
+        try { s.mergeData(before,{[key]: [{sport:'example',id:'Ann'}]}); return false; }
+        catch (e) { if (!e.message.includes('different sports')) throw e; }
+      }
+      try { s.setData({...before,sport:'example'}); return false; }
+      catch (e) { if (!e.message.includes('different sports')) throw e; }
+      return s.D.players[0].rating === 1516 &&
+        TableTennis.gameWinner(11,10,11,true) === 0 &&
+        TableTennis.gameWinner(11,10,11,false) === 1 &&
+        TableTennis.gameWinner(10,12,11,true) === 2;
     }""")
     answers = ['9-11,10-12','Wrong side','Duplicate','Mistaken deletion']
     alerts = []
@@ -54,7 +75,10 @@ with sync_playwright() as pw:
     click('Backups')
     with p.expect_file_chooser() as fc:
         click('Restore file')
-    fc.value.set_files(dl.value.path())
+    legacy = json.loads(dl.value.path().read_text())
+    del legacy['data']['sport']
+    del legacy['data']['matches'][0]['sport']
+    fc.value.set_files({'name':'legacy.json','mimeType':'application/json','buffer':json.dumps(legacy).encode()})
     p.wait_for_timeout(200)
     assert run('__SM.D.players[0].name==="Ann"'), alerts
     click('Backups')
