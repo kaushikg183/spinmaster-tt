@@ -1,0 +1,17 @@
+    match /clubs/{club}/resultInbox/{event} {
+      function owner() {
+        return request.auth != null && club == 'c_' + request.auth.uid
+          && get(/databases/$(database)/documents/clubs/$(club)).data.ownerUid == request.auth.uid;
+      }
+      function validEntry() {
+        let item = request.resource.data;
+        let member = get(/databases/$(database)/documents/clubs/$(club)/members/$(request.auth.uid)).data;
+        return item.keys().hasOnly(['uid','pid','kind','body','at'])
+          && item.uid == request.auth.uid && item.pid == member.pid
+          && item.at == request.time && item.body is string && item.body.size() <= 1500
+          && (item.kind in ['confirm','dispute'] ||
+             (item.kind == 'score' && member.scorer == true));
+      }
+      allow create: if request.auth != null && event.matches('[a-z0-9-]{36}') && validEntry();
+      allow read, delete: if owner();
+    }

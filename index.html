@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SpinMaster TT">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="spinmaster-build" content="13">
+  <meta name="spinmaster-build" content="14">
   <title>SpinMaster - Table Tennis Match Scorer</title>
   <!-- Tailwind CSS -->
     <link rel="stylesheet" href="style.css">
@@ -1384,7 +1384,7 @@
       </button>
       <div class="pr-8"><span class="inline-block px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 text-[11px] font-bold">🏢 Club</span>
         <h3 class="text-lg font-black text-white mt-1.5" id="cmClubName">Club</h3>
-        <p class="text-xs text-slate-400">Invite a player and they see their own career on their phone. You stay the only scorer. Keep the app open for a moment when they join, so it can approve them.</p></div>
+        <p class="text-xs text-slate-400">Invite a player and they see their own career on their phone. You can appoint scorers in Match history. Keep the app open for a moment when they join, so it can approve them.</p></div>
       <div id="cmSheet"></div>
       <div id="cmRequests" class="space-y-2"></div>
       <div class="space-y-1.5" id="cmList"></div>
@@ -1437,6 +1437,7 @@
   <script src="firebase-config.js"></script>
   <script src="sports.js"></script>
   <script src="table-tennis.js"></script>
+  <script src="results.js"></script>
   <script src="fb.js"></script>
 
   <!-- MOTION HELPERS -->
@@ -2830,7 +2831,7 @@
       r0: p.r0, w0: p.w0 || 0, l0: p.l0 || 0, c: p.c || 0, u: p.u || 0 };
   }
   function stripM(m) {
-    return { sport: SPORT, u: m.u || 0, rule: m.rule || 0, link: m.link || "", id: m.id, ts: m.ts, dbl: m.dbl, tg: m.tg, bo: m.bo, a: m.a, b: m.b, g: m.g, ev: m.ev || '', rk: m.rk === 0 ? 0 : 1, w: m.w, gw: m.gw, pt: m.pt };
+    return { ...Results.fields(m), sport: SPORT, u: m.u || 0, rule: m.rule || 0, link: m.link || "", id: m.id, ts: m.ts, dbl: m.dbl, tg: m.tg, bo: m.bo, a: m.a, b: m.b, g: m.g, ev: m.ev || '', rk: m.rk === 0 ? 0 : 1, w: m.w, gw: m.gw, pt: m.pt };
   }
   function payload() {
     return { v: 2, sport: SPORT, epoch: D.epoch || 0, log: D.log || [], bin: (D.bin || []).map(stripM), players: D.players.map(baseOf), deleted: D.deleted.slice(), matches: D.matches.map(stripM), tournaments: D.tournaments.map(cleanTournament).filter(Boolean) };
@@ -2870,7 +2871,7 @@
     const cleanMatches = list => (Array.isArray(list) ? list : [])
       .filter((m) => m && typeof m.id === 'string' && m.a && m.b && (m.w === 1 || m.w === 2))
       .map((m) => ({
-        sport: SPORT, u: +m.u || 0, rule: [1,2].includes(m.rule) ? m.rule : 0, link: str(m.link, 60), id: str(m.id, 40), ts: +m.ts || 0, dbl: m.dbl ? 1 : 0, tg: num(m.tg, 1, 99, 11), bo: num(m.bo, 1, 9, 3),
+        ...Results.fields(m), sport: SPORT, u: +m.u || 0, rule: [1,2].includes(m.rule) ? m.rule : 0, link: str(m.link, 60), id: str(m.id, 40), ts: +m.ts || 0, dbl: m.dbl ? 1 : 0, tg: num(m.tg, 1, 99, 11), bo: num(m.bo, 1, 9, 3),
         a: side(m.a), b: side(m.b), g: str(m.g, 200), ev: String(m.ev || '').replace(/[^a-d,]/g, '').slice(0, 1500), rk: m.rk === 0 ? 0 : 1, w: m.w,
         gw: [num(m.gw && m.gw[0], 0, 9, 0), num(m.gw && m.gw[1], 0, 9, 0)],
         pt: [num(m.pt && m.pt[0], 0, 9999, 0), num(m.pt && m.pt[1], 0, 9999, 0)]
@@ -4773,6 +4774,7 @@
     try { CL.invites = await cc().getInvites(id); } catch (e) { CL.invites = []; onErr(e); }
     CL.unsubs.push(cc().watchRequests(id, (r) => { CL.requests = r; processRequests(); renderAll(); }, onErr));
     CL.unsubs.push(cc().watchMembers(id, (m) => { CL.members = m; renderAll(); }, onErr));
+    CL.unsubs.push(Results.listen(user.uid,id));
     publishSoon(true);
     return true;
   }
@@ -4857,7 +4859,7 @@
     CL.unsubs.push(cc().watchMe(clubId, user.uid, (m) => {
       if (m) {
         const was = !!CL.pending; CL.pending = null;
-        CL.member = { clubId, pid: m.pid, name: m.name || '', clubName: (CL.member && CL.member.clubName) || info.clubName || '' };
+        CL.member = { clubId, scorer: m.scorer === true, pid: m.pid, name: m.name || '', clubName: (CL.member && CL.member.clubName) || info.clubName || '' };
         cc().setMine(user.uid, { clubId, pid: m.pid, clubName: CL.member.clubName }).catch(() => {});
         startClubWatch(clubId);
         if (was) { toast('Welcome to the club!'); SMx().showClub(clubId); }
@@ -4969,7 +4971,7 @@
       const nm = (CL.user.name || (CL.user.email || 'My').split('@')[0]).split(/\s+/)[0];
       admin.classList.remove('hidden');
       admin.innerHTML = `<p class="text-sm font-black text-white">🏢 Make this a club</p>
-        <p class="text-xs text-slate-400">Turn your players, matches and tournaments into a club. Each player can then join with a code and see their own career and the rankings on their own phone. You stay the only scorer.</p>
+        <p class="text-xs text-slate-400">Turn your players, matches and tournaments into a club. Each player can then join with a code and see their own career and the rankings on their own phone. You can appoint scorers in Match history.</p>
         <div class="flex gap-2"><input type="text" id="inputClubName" maxlength="40" autocomplete="sm-off" value="${esc(nm)}’s Club" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500"><button type="button" id="btnMakeClub" class="shrink-0 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold">Create club</button></div>${problem}`;
       return;
     }

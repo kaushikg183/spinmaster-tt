@@ -38,9 +38,134 @@
     if (D.ro || D.ns !== ns) throw Error('Reopen history in your own account.');
     if (busy()) throw Error('Finish the current match first.');
   }
+  function scorers() {
+    reset('Club scorers');
+    button('Back to matches',historyView);
+    const cl = ClubLink.state, club = cl.ownerId, ns = D.ns;
+    line('Scorers can submit ranked singles and doubles. Only you can edit the club history.');
+    if (!cl.members.length) line('Invite a member to get started.');
+    for (const m of cl.members) {
+      line(m.name,'h3');
+      const label = m.scorer ? 'Remove scorer role' : 'Make scorer';
+      button(label,async () => {
+        writable(ns);
+        if (club !== cl.ownerId || !confirm(label+' · '+m.name+'?')) return;
+        await SMCloud.club.setScorer(club,m.uid,!m.scorer);
+        historyView();
+      });
+    }
+  }
+  function enterScore(member) {
+    reset('Score a club match');
+    button('Cancel',historyView);
+    function select(label,options) {
+      const field = line(label+' ','label');
+      const el = document.createElement('select');
+      for (const [value,text] of options) el.add(new Option(text,value));
+      field.append(el);
+      return el;
+    }
+    const format = select('Format',[[1,'Singles'],[2,'Doubles']]);
+    const options = [['','Choose player'],...D.players.map(p => [p.id,p.name])];
+    const players = ['A1','A2','B1','B2'].map(x => select(x,options));
+    format.onchange = () => {
+      for (const i of [1,3]) players[i].parentElement.hidden = format.value === '1';
+    };
+    format.onchange();
+    const bo = select('Best of',[3,1,5,7].map(n => [n,n]));
+    const tg = select('Play to',[[11,11],[21,21]]);
+    line('Ranked · Win by two. Enter each game in A–B order.');
+    const input = document.createElement('input');
+    input.placeholder = '11-8, 9-11, 13-11';
+    input.setAttribute('aria-label','Game scores');
+    const live = line('','div');
+    let rally = '', games = [], points = [0,0], wins = [0,0];
+    function draw() {
+      const done = wins.includes(Math.ceil(+bo.value/2));
+      live.replaceChildren();
+      const summary = document.createElement('p');
+      summary.textContent = 'Games ' + wins.join(' – ') + (done ? ' · Match complete' : ' · Tap to score');
+      live.append(summary);
+      for (const side of [0,1]) {
+        const label = ['A','B'][side];
+        const b = button(label+'  '+points[side],() => {
+          if (done) return;
+          const chosen = players.filter(el => !el.parentElement.hidden).map(el => el.value);
+          if (chosen.includes('') || new Set(chosen).size !== chosen.length)
+            throw Error('Choose different players before scoring.');
+          if (!rally && input.value && !confirm('Replace entered games with live scoring?')) return;
+          rally += side;
+          redraw();
+        },live);
+        b.disabled = done;
+        b.style.cssText = 'width:47%;font-size:1.5rem;padding:1rem 0';
+      }
+      button('Undo point',() => {
+        rally = rally.slice(0,-1);
+        redraw();
+      },live).disabled = !rally;
+      input.readOnly = !!rally;
+      for (const field of [format,...players,bo,tg]) field.disabled = !!rally;
+    }
+    function redraw() {
+      games = [];
+      points = [0,0];
+      wins = [0,0];
+      for (const side of rally) {
+        points[side]++;
+        const winner = TableTennis.gameWinner(...points,+tg.value,true);
+        if (winner) {
+          games.push(points.join('-'));
+          wins[winner-1]++;
+          if (!wins.includes(Math.ceil(+bo.value/2))) points = [0,0];
+        }
+      }
+      input.value = games.join(',');
+      draw();
+    }
+    draw();
+    dialog.append(input);
+    const id = crypto.randomUUID();
+    const send = button('Submit score',async () => {
+      const team = i => players.slice(i,i+Number(format.value)).map(x => x.value);
+      const body = {a:team(0),b:team(2),bo:+bo.value,tg:+tg.value,g:input.value};
+      const m = Results.makeMatch(D,body,id,Date.now(),member.pid);
+      if (!confirm(title(m)+' · '+m.g+'\nSend this ranked result to your club?')) return;
+      send.disabled = true;
+      try {
+        await Results.submit(member,'score',body,id);
+        historyView();
+        alert('Sent. The result will appear when the owner syncs.');
+      } finally { send.disabled = false; }
+    });
+  }
+  function review(m,member) {
+    if (!Results.participants(m).includes(member.pid) || m.disputed?.includes(member.pid)) return;
+    function action(label,kind) {
+      const btn = button(label,async () => {
+        const reason = kind === 'dispute' ? prompt('What needs correcting? Visible to the club.')?.trim() : 'Confirmed by player';
+        if (!reason || !confirm(label+' · '+title(m)+' · '+m.g+'?')) return;
+        btn.disabled = true;
+        try {
+          await Results.submit(member,kind,{id:m.id,g:m.g,revision:m.revision || 0,reason:reason.slice(0,160)});
+          btn.textContent = 'Sent · awaiting owner sync';
+        } catch (e) { btn.disabled = false; throw e; }
+      });
+    }
+    if (!m.confirmed?.includes(member.pid)) action('Confirm this result','confirm');
+    action('Dispute','dispute');
+  }
   function historyView() {
+    const cl = ClubLink.state;
+    const member = D.ro && D.ns === 'club_'+cl.member?.clubId ? cl.member : null;
+    const owner = cl.ownerId && D.ns === 'u_'+cl.user?.uid;
     reset('Match history');
     const ns = D.ns;
+    if (owner) {
+      button('Club scorers',scorers);
+      if (Results.problem()) line(Results.problem());
+    }
+    if (member?.scorer) button('Score a match',() => enterScore(member));
     button('Matches', historyView);
     button('Activity', activity);
     if (!D.ro) {
@@ -56,6 +181,12 @@
       for (const m of items.slice().reverse()) {
         line(title(m), 'h3');
         line(date(m.ts) + ' · ' + m.g + (m.rk ? '' : ' · Casual'));
+        if (!bin && (owner || member) && Results.participants(m).length) {
+          line(Results.status(m));
+          if (m.referee) line('Scored by ' + (D.players.find(p => p.id === m.referee)?.name || 'former member'));
+          if (member) review(m,member);
+          if (owner && m.disputed?.length) button('Uphold score',() => change(ns,m,'Uphold'));
+        }
         if (D.ro) continue;
         if (bin) button('Recover', () => change(ns, m, 'Recover'));
         else {
@@ -134,7 +265,7 @@
     const data = payload();
     const from = recover ? data.bin : data.matches;
     const m = from.find(x => x.id === original.id);
-    if (!m || m.u !== original.u) throw Error('History changed. Reopen this match.');
+    if (!m || m.u !== (original.u || 0)) throw Error('History changed. Reopen this match.');
     let what = action + ' · ' + title(m) + ' · ' + date(m.ts) + ' · ' + m.g;
     if (action === 'Edit') {
       const input = prompt(title(m) + '\nBest of ' + m.bo + ', play to ' + m.tg + '. Enter games in order, e.g. 11-7,9-11,12-10', m.g);
@@ -143,11 +274,16 @@
       if (result.g === m.g) return;
       Object.assign(m,result);
       what += ' → ' + m.g;
-    } else {
+    } else if (action !== 'Uphold') {
       from.splice(from.indexOf(m),1);
       (remove ? data.bin : data.matches).push(m);
     }
     m.u = Math.max(Date.now(),m.u+1);
+    if (m.confirmed || m.disputed || m.referee || m.revision || ClubLink.state.ownerId) {
+      delete m.confirmed;
+      delete m.disputed;
+      m.revision = m.u;
+    }
     const t = updateFixture(data,m,remove);
     const why = prompt('Reason for this change (visible to members, up to 160 characters)')?.trim();
     if (!why) return;

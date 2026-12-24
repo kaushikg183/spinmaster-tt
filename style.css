@@ -27,3 +27,7 @@
   background: #cffafe; color: #083344; padding: .5rem; z-index: 99999;
   border-radius: 1rem; font-size: .85rem; font-weight: 700;
 }
+#historyDialog label:not([hidden]) {display:flex;align-items:center;justify-content:space-between;margin:.6rem 0}
+#historyDialog input,#historyDialog select {background:#1e293b;color:white;font-size:1rem;padding:.7rem;border-radius:.6rem;width:72%}
+#historyDialog input {width:100%;margin-bottom:.8rem}
+#historyDialog button:disabled {opacity:.6}
