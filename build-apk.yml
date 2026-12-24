@@ -28,7 +28,7 @@ jobs:
           cp *.woff2 www/fonts/
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 20
 
@@ -72,7 +72,8 @@ jobs:
           if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
           npx cap sync android
           # Otherwise the plugin uses compileOnly and Google login fails at runtime.
-          echo 'ext.rgcfaIncludeGoogle = true' >> android/variables.gradle
+          sed -i '/^ext {/a\    rgcfaIncludeGoogle = true' android/variables.gradle
+          grep -q 'rgcfaIncludeGoogle = true' android/variables.gradle
 
       - name: Build APK with Gradle
         run: |
