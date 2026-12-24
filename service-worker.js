@@ -1,6 +1,6 @@
 // SpinMaster TT: works offline once opened, but always prefers the newest files when online.
-const CACHE = 'spinmaster-tt-v14';
-const SHELL = ['./', 'index.html', 'style.css', 'sports.js', 'table-tennis.js', 'results.js', 'safety.js', 'fb.js', 'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+const CACHE = 'spinmaster-tt-v15';
+const SHELL = ['./', 'index.html', 'style.css', 'sports.js', 'table-tennis.js', 'results.js', 'matchday.js', 'safety.js', 'fb.js', 'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'inter-latin-400-normal.woff2', 'inter-latin-600-normal.woff2', 'inter-latin-700-normal.woff2', 'inter-latin-900-normal.woff2', 'teko-latin-700-normal.woff2'];
 
 self.addEventListener('install', (e) => {

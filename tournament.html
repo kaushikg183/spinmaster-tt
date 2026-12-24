@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon-192.png"><title>SpinMaster · Tournament live</title>
+<style>
+@font-face{font-family:Inter;src:url(inter-latin-700-normal.woff2);font-weight:700}
+*{box-sizing:border-box}body{background:#070f1d;color:#eef4ff;font:16px Inter,system-ui;margin:auto;padding:28px 5vw;max-width:1180px;overflow-wrap:anywhere}
+header,article,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#67e8f9}
+#status{color:#fdba74;letter-spacing:0;text-align:right}h1{font-size:clamp(30px,5vw,60px);margin:40px 0 12px}
+#champ{color:#fbbf24;font-size:24px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:18px;margin:24px 0}
+section{background:#101e30;border:1px solid #20364e;border-radius:18px;padding:18px;align-self:start}
+article,.row{padding:14px 0;border-top:1px solid #243548;line-height:1.65}
+b{white-space:nowrap;color:#a5f3fc;text-align:right}small,footer{color:#9fb1ca;font-size:13px}
+.live{border-color:#fb923c}.live h2{color:#fb923c}#rank:empty{display:none}#rank{margin-top:20px}
+</style></head><body>
+<header>SpinMaster / TT <span id="status" role="status">Connecting…</span></header>
+<h1 id="title">Tournament live</h1><div id="champ"></div><small id="stamp"></small>
+<div id="rank"></div><main></main><footer>Public spectator feed · Unofficial scores · SpinMaster TT</footer>
+<script>
+const $=id=>document.getElementById(id);
+function add(parent,tag,text,cls=''){
+  const e=document.createElement(tag); e.className=cls; e.textContent=text; parent.append(e); return e;
+}
+function render(d){
+  const name=i=>d.names[i]??'To be decided';
+  $('title').textContent=d.name;
+  $('champ').textContent=d.champ>=0?'🏆 '+name(d.champ):'';
+  const main=document.querySelector('main');
+  main.replaceChildren(); $('rank').replaceChildren();
+  if(d.standings.length){
+    const list=add($('rank'),'section','');
+    add(list,'h2','Standings · Wins / losses / game difference');
+    d.standings.forEach(([i,w,l,diff],n)=>add(add(list,'div',(n+1)+'. '+name(i),'row'),'b',[w,l,diff>0?'+'+diff:diff].join(' / ')));
+  }
+  const groups=new Map();
+  for(const [r,a,b,w,ga,gb,wo,pa,pb] of d.fixtures){
+    if(!groups.has(r)) {
+      const section=add(main,'section','');
+      add(section,'h2',d.rounds[r-1]); groups.set(r,section);
+    }
+    function fixture(section){
+      const box=add(section,'article',''), names=add(box,'div','');
+      add(names,'div',(w===1?'✓ ':'')+name(a)); add(names,'div',(w===2?'✓ ':'')+name(b));
+      const score=add(box,'b','');
+      if(pa!=null){add(score,'div',ga+' · '+pa);add(score,'div',gb+' · '+pb);}
+      else if(wo) score.textContent='W/O';
+      else if(w){add(score,'div',ga);add(score,'div',gb);}
+      else add(score,'small',a<0||b<0?'Pending':'Up next');
+    }
+    if(pa!=null){
+      const live=add(main,'section','','live');main.prepend(live);
+      add(live,'h2','On table · Games / points'); fixture(live);
+    }
+    fixture(groups.get(r));
+  }
+}
+const key=location.hash.slice(1);
+let last=0,seq=0,ended=false;
+if(!/^[a-f0-9-]{36}$/.test(key)) $('status').textContent='Open a tournament link';
+else {
+  const es=new EventSource('https://ntfy.sh/smtt-tour-'+key+'/sse?since=latest');
+  es.onerror=()=>{$('status').textContent='Reconnecting…'};
+  es.onmessage=async ev=>{
+    const n=++seq;
+    try{
+      const {message,time}=JSON.parse(ev.data);
+      if(message==='ended'){ended=true;es.close();$('status').textContent='Broadcast ended';return;}
+      let raw=message;
+      if(raw.startsWith('gz:')){
+        const blob=new Blob([Uint8Array.from(atob(raw.slice(3)),c=>c.charCodeAt(0))]);
+        const reader=blob.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+        raw='';
+        const decoder=new TextDecoder();
+        while(true){
+          const {done,value}=await reader.read();
+          if(done) break;
+          raw+=decoder.decode(value,{stream:true});
+          if(raw.length>64000){reader.cancel();throw Error();}
+        }
+        raw+=decoder.decode();
+      }
+      if(n!==seq)return;
+      render(JSON.parse(raw));last=time*1000;
+      $('stamp').textContent='Updated '+new Date(last).toLocaleString();
+      $('status').textContent=Date.now()-last>90000?'Last known scores':'● Live';
+    }catch{$('status').textContent='Update unavailable';}
+  };
+  setInterval(()=>{if(!ended&&last&&Date.now()-last>90000)$('status').textContent='Last known scores';},5000);
+}
+</script></body></html>

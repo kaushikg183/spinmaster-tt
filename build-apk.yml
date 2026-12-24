@@ -19,7 +19,7 @@ jobs:
       - name: Prepare www folder
         run: |
           mkdir -p www/fonts
-          for f in index.html sports.js table-tennis.js results.js safety.js style.css manifest.json service-worker.js fb.js firebase-config.js icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
+          for f in index.html sports.js table-tennis.js results.js matchday.js safety.js style.css manifest.json service-worker.js fb.js firebase-config.js icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
             if [ -f "$f" ]; then cp "$f" www/; else echo "note: $f not found, skipping"; fi
           done
           cp *.woff2 www/fonts/

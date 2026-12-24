@@ -180,6 +180,7 @@
       if (!items.length) line(bin ? 'The bin is empty.' : 'No saved matches yet.');
       for (const m of items.slice().reverse()) {
         line(title(m), 'h3');
+        if (!bin) button('Share result', () => MatchDay.result(m));
         line(date(m.ts) + ' · ' + m.g + (m.rk ? '' : ' · Casual'));
         if (!bin && (owner || member) && Results.participants(m).length) {
           line(Results.status(m));

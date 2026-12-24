@@ -31,3 +31,16 @@
 #historyDialog input,#historyDialog select {background:#1e293b;color:white;font-size:1rem;padding:.7rem;border-radius:.6rem;width:72%}
 #historyDialog input {width:100%;margin-bottom:.8rem}
 #historyDialog button:disabled {opacity:.6}
+
+.strip {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.desk,.deskBtn {color:#a5f3fc;background:#0d2133;border:1px solid #214056;border-radius:14px;padding:.65rem;font-size:.78rem}
+.deskBtn,.desk button {font-weight:700;min-height:42px}
+.desk button {background:#19374c;border-radius:10px;padding:.55rem .7rem;margin:.15rem}
+.desk button:hover,.deskBtn:hover {background:#24546a}
+.desk input {width:100%;background:#020617;color:white;padding:.65rem;border-radius:8px}
+.desk strong {margin-right:auto;font-variant-numeric:tabular-nums}
+#expedite:not(:empty) {color:#fcd34d;padding:.55rem;font-weight:700}
+dialog.desk {margin:auto;width:min(92vw,420px);max-height:90dvh;overflow:auto;padding:1.1rem;color:#f8fafc;font-size:.9rem}
+dialog.desk::backdrop {background:#020617cf}
+dialog.desk p {margin:.75rem 0;overflow-wrap:anywhere}
+dialog.desk canvas {width:100%;height:auto;border-radius:10px;margin:.55rem 0}

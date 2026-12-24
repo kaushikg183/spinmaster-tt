@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SpinMaster TT">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="spinmaster-build" content="14">
+  <meta name="spinmaster-build" content="15">
   <title>SpinMaster - Table Tennis Match Scorer</title>
   <!-- Tailwind CSS -->
     <link rel="stylesheet" href="style.css">
@@ -688,6 +688,10 @@
 
       </div>
 
+      <section class="desk">
+        <div class="strip"><strong id="clockRead">Game 00:00</strong><button id="clockPause">Pause clock</button><button id="umpOpen">Umpire</button></div>
+        <p id="expedite" role="alert"></p>
+      </section>
       <!-- IN-MATCH CONTROL BAR (UNDO, SWITCH SIDES, TIMEOUT, STATS) -->
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-2 sm:p-3 flex items-center justify-between gap-2 shadow-md">
         
@@ -819,7 +823,9 @@
         <div>
           <span class="inline-block px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 text-xs font-bold">🏟️ Tournament</span>
           <h2 class="text-xl sm:text-2xl font-black text-white mt-1.5" id="tourName">Tournament</h2>
-          <p class="text-xs text-slate-400" id="tourMeta"></p>
+          <div class="strip"><button class="deskBtn" id="tourLive">Start spectator page</button><button class="deskBtn" id="champCard">Share champion</button></div>
+        <div id="broadcast" class="desk" hidden><p id="airStatus" role="status"></p><input readonly aria-label="Spectator link" id="airUrl"><button id="copyAir">Copy link</button><button id="stopAir">Stop broadcast</button></div>
+      <p class="text-xs text-slate-400" id="tourMeta"></p>
         </div>
         <div class="space-y-1">
           <div class="text-[11px] text-slate-400" id="tourProgText"></div>
@@ -1080,6 +1086,7 @@
 
       <div id="summaryTour" class="hidden bg-purple-500/10 border border-purple-500/30 rounded-2xl p-3 space-y-1.5"></div>
 
+      <button class="deskBtn" id="resultCard">Share result image</button>
       <button type="button" id="btnShowInsights" class="w-full py-2.5 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-200 text-xs font-bold transition flex items-center justify-center gap-2">📊 Match insights <span class="text-[10px] font-medium text-cyan-300/70">momentum · serve stats · key moments</span></button>
 
       <!-- Action Buttons -->
@@ -1222,7 +1229,8 @@
 
       <div class="space-y-1.5">
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Last matches</p>
-        <div class="space-y-1.5" id="profileRecent"></div>
+        <button class="deskBtn" id="profileCard">Share player card</button>
+      <div class="space-y-1.5" id="profileRecent"></div>
       </div>
 
       <div id="profileStyleWrap" class="hidden space-y-1.5">
@@ -2355,6 +2363,7 @@
 
     // --- GAME & MATCH WIN RESOLUTION ---
     function handleGameWin(winnerTeam) {
+      MatchDay.hold(true);
       const gWinnerName = winnerTeam === 1 ? getT1Name() : getT2Name();
       const s1 = state.currentT1Score;
       const s2 = state.currentT2Score;
@@ -2387,7 +2396,7 @@
 
     function startNextGame() {
       document.getElementById('modalGameFinished').classList.add('hidden');
-      state.currentGameNumber++;
+      state.currentGameNumber++; MatchDay.next();
       state.currentT1Score = 0;
       state.currentT2Score = 0;
       state.pointHistory = [];
@@ -2471,6 +2480,7 @@
 
     // --- TIMEOUT TIMER ---
     function openTimeoutModal() {
+      MatchDay.hold(true);
       state.timeoutRemaining = 60;
       document.getElementById('timeoutSeconds').textContent = "60";
       resetTimeoutRing();
@@ -2490,6 +2500,7 @@
     }
 
     function closeTimeoutModal() {
+      MatchDay.hold(false);
       if (state.timeoutInterval) clearInterval(state.timeoutInterval);
       document.getElementById('modalTimeout').classList.add('hidden');
     }
@@ -2711,7 +2722,7 @@
         resetCardOrder();
         _fx.prev.t1 = null;
         _fx.pillCount = 0;
-        smAfterStart();
+        smAfterStart(); MatchDay.start();
 
         // Switch Views
         document.getElementById('viewSetup').classList.add('hidden');
@@ -4527,6 +4538,7 @@
 
   function renderTour() {
     const t = curT(); if (!t) return;
+    MatchDay.tour(t);
     g('tourName').textContent = t.name; g('tourMeta').textContent = metaText(t);
     const [d, n] = progress(t); g('tourProgText').textContent = `${d} of ${n} matches played`; g('tourProgBar').style.width = (n ? (d / n) * 100 : 0) + '%';
     const champ = g('tourChamp');
@@ -5395,6 +5407,7 @@
     });
   })();
   </script>
-<script src="safety.js"></script>
+<script src="matchday.js"></script>
+      <script src="safety.js"></script>
 </body>
 </html>
