@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="sports-hub.css">
+<title>SpinMaster | Sports</title>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html" data-tt aria-label="Return to Table Tennis">
+    <img src="icon-192.png" alt="" width="42" height="42">
+    <span><strong>SpinMaster</strong><small>SPORTS ARENA</small></span>
+  </a>
+  <span class="local"><i></i> ON THIS DEVICE</span>
+</header>
+<nav class="sports-nav" aria-label="Choose sport">
+  <a class="sport-tab" href="index.html" data-tt><span>🏓</span><span>Table tennis</span></a>
+  <button class="sport-tab" data-sport="tennis" type="button"><span>🎾</span><span>Tennis</span></button>
+  <button class="sport-tab" data-sport="volleyball" type="button"><span>🏐</span><span>Volleyball</span></button>
+  <button class="sport-tab" data-sport="cricket" type="button"><span>🏏</span><span>Cricket</span></button>
+</nav>
+<main id="main">
+  <section class="hero">
+    <div class="hero-text">
+      <div class="eyebrow" id="eyebrow">SPINMASTER SPORTS</div>
+      <h1 id="sportTitle">Tennis</h1>
+      <p id="sportDescription"></p>
+    </div>
+    <div class="hero-art" aria-hidden="true" id="sportIcon">🎾</div>
+  </section>
+  <nav class="view-tabs" aria-label="Sport views">
+    <button data-view="match" class="view-button active" type="button">Scoreboard</button>
+    <button data-view="history" class="view-button" type="button">History <span id="historyCount">0</span></button>
+    <button data-view="standings" class="view-button" type="button">Standings</button>
+  </nav>
+  <section class="panel" id="setupPanel">
+    <div class="section-heading"><div><div class="eyebrow">MATCH SETUP</div><h2>Ready to play?</h2></div><span class="badge">LOCAL MATCH</span></div>
+    <form id="matchForm">
+      <div class="team-config">
+        <label><span id="teamLabel1">Side 1</span><input name="team1" id="team1" list="sportNames" maxlength="50" placeholder="Enter name" required autocomplete="off"></label>
+        <label><span id="teamLabel2">Side 2</span><input name="team2" id="team2" list="sportNames" maxlength="50" placeholder="Enter name" required autocomplete="off"></label>
+      </div>
+      <datalist id="sportNames"></datalist>
+      <div id="settings" class="settings"></div>
+      <p class="smallprint" id="setupNote">Matches and history are stored separately for each sport on this device.</p>
+      <button class="primary start" type="submit">Start match <span>→</span></button>
+    </form>
+  </section>
+  <section id="livePanel" hidden>
+    <div class="status-strip">
+      <span id="matchTag" class="status-tag"><i></i> LIVE MATCH</span>
+      <span id="matchStatus" role="status" aria-live="polite"></span>
+    </div>
+    <div class="scoreboard" aria-label="Match score">
+      <div class="score-card side-a"><div class="side-tag">SIDE 01</div><h2 id="nameA"></h2><div class="score" id="scoreA">0</div><p id="subA"></p></div>
+      <div class="score-card side-b"><div class="side-tag">SIDE 02</div><h2 id="nameB"></h2><div class="score" id="scoreB">0</div><p id="subB"></p></div>
+    </div>
+    <section class="panel controls-panel" id="controlsPanel">
+      <div class="section-heading"><div><div class="eyebrow">MATCH CONTROL</div><h2>Record the play</h2></div><button class="quiet" id="undo" type="button">↶ Undo</button></div>
+      <div id="actions"></div>
+      <div class="action-footer"><button class="quiet" id="copy" type="button">Copy scorecard</button><button class="quiet" id="newMatch" type="button">New match</button></div>
+    </section>
+    <section class="panel result" id="resultPanel" hidden>
+      <span class="badge">FINAL RESULT</span>
+      <h2 id="resultTitle"></h2>
+      <p id="resultDescription">This match was saved to history.</p>
+      <div class="result-buttons"><button class="primary" id="resultNew" type="button">New match →</button><button class="quiet" id="resultUndo" type="button">↶ Correct last action</button><button class="quiet" id="resultCopy" type="button">Copy scorecard</button></div>
+    </section>
+    <div class="details">
+      <section class="panel"><div class="eyebrow">MATCH INSIGHTS</div><h2>Statistics</h2><div id="stats" class="stats-grid"></div></section>
+      <section class="panel"><div class="eyebrow">EVENT LOG</div><h2>Recent play</h2><ol id="events" class="events"></ol></section>
+    </div>
+  </section>
+  <section class="panel" id="historyPanel" hidden>
+    <div class="section-heading"><div><div class="eyebrow">YOUR MATCHES</div><h2>Match history</h2></div><button class="quiet" id="export" type="button">Export JSON</button></div>
+    <p class="smallprint">Completed matches for this sport only. Your existing table-tennis history and club data remain separate.</p>
+    <label class="search-label">Search matches<input type="search" id="historySearch" placeholder="Player or team name"></label>
+    <div id="historyList"></div>
+  </section>
+  <section class="panel" id="standingsPanel" hidden>
+    <div class="section-heading"><div><div class="eyebrow">SPORT ROSTER</div><h2 id="rosterTitle">Players &amp; standings</h2></div><span class="badge">LOCAL</span></div>
+    <form id="rosterForm" class="roster-form">
+      <label><span id="rosterLabel">Add a name</span><input id="rosterName" maxlength="50" placeholder="Player or team name" required></label>
+      <button class="primary" type="submit">Add</button>
+    </form>
+    <p class="smallprint">Win/loss records are calculated from completed matches in this sport. This is not the TT club ELO leaderboard.</p>
+    <div id="standingsList"></div>
+  </section>
+  <div class="notice" id="storageNotice" role="alert" hidden></div>
+  <footer><strong>SpinMaster Sports</strong> · Local preview · Tennis, volleyball, cricket<br>New sport scores stay on this device. TT retains its existing syncing and account features.</footer>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="sports.js"></script>
+<script type="module" src="sports-hub.mjs"></script>
+</body>
+</html>

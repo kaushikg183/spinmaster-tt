@@ -11,10 +11,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SpinMaster TT">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="spinmaster-build" content="16">
+  <meta name="spinmaster-build" content="17">
   <title>SpinMaster - Table Tennis Match Scorer</title>
   <!-- Tailwind CSS -->
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="sports-switch.css">
   <style>
     body {
       font-family: 'Inter', sans-serif;
@@ -345,6 +346,17 @@
 
     </div>
   </header>
+  <!-- Multi-sport navigation. TT continues using its original scoreboard and stores. -->
+  <nav class="sm-sport-switch" aria-label="Switch sport">
+    <a href="index.html" aria-current="page">🏓 Table tennis</a>
+    <a href="sports-hub.html?sport=tennis" data-open-sport="tennis">🎾 Tennis</a>
+    <a href="sports-hub.html?sport=volleyball" data-open-sport="volleyball">🏐 Volleyball</a>
+    <a href="sports-hub.html?sport=cricket" data-open-sport="cricket">🏏 Cricket</a>
+  </nav>
+  <dialog id="sportsWorkspace" aria-label="SpinMaster sports workspace">
+    <div class="sm-workspace-top"><button id="sportsClose" type="button">← Back to TT</button></div>
+    <iframe id="sportsFrame" title="SpinMaster sport scoreboard"></iframe>
+  </dialog>
 
   <!-- MAIN CONTAINER -->
   <main class="flex-1 flex flex-col p-2.5 sm:p-4 max-w-5xl mx-auto w-full justify-center">
@@ -5430,6 +5442,7 @@
   })();
   </script>
 <script src="matchday.js"></script>
+      <script src="sports-switch.js"></script>
       <script src="safety.js"></script>
 </body>
 </html>

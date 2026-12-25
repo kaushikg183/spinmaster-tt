@@ -1,7 +1,7 @@
 {
   "name": "SpinMaster TT - Table Tennis Scorer",
   "short_name": "SpinMaster TT",
-  "description": "Table tennis scoring, player careers, club rankings and tournaments.",
+  "description": "Table tennis scoring, player careers, club rankings and tournaments, plus local tennis, volleyball and cricket scoring.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

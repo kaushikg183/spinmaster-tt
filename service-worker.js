@@ -1,6 +1,7 @@
 // SpinMaster TT: works offline once opened, but always prefers the newest files when online.
-const CACHE = 'spinmaster-tt-v16';
+const CACHE = 'spinmaster-tt-v17';
 const SHELL = ['./', 'index.html', 'style.css', 'sports.js', 'table-tennis.js', 'results.js', 'matchday.js', 'safety.js', 'fb.js', 'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+  'sports-switch.css', 'sports-switch.js', 'sports-hub.html', 'sports-hub.css', 'sports-hub.mjs', 'sports/tennis.mjs', 'sports/volleyball.mjs', 'sports/cricket.mjs',
   'inter-latin-400-normal.woff2', 'inter-latin-600-normal.woff2', 'inter-latin-700-normal.woff2', 'inter-latin-900-normal.woff2', 'teko-latin-700-normal.woff2'];
 
 self.addEventListener('install', (e) => {
@@ -10,7 +11,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('spinmaster-tt-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 // network first (so an update shows up straight away), the saved copy when offline.
@@ -22,6 +23,6 @@ self.addEventListener('fetch', (e) => {
     fetch(req, { cache: 'no-cache' }).then((res) => {      // always ask the server if the file changed (GitHub Pages otherwise lets browsers keep it for 10 minutes)
       if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === 'navigate' ? caches.match('index.html') : new Response('Asset unavailable offline', {status:503}))))
   );
 });

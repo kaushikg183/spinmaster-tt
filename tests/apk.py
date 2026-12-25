@@ -7,6 +7,12 @@ required = {b'Lcom/google/android/gms/auth/api/signin/GoogleSignInClient;',
             b'Lcom/google/android/gms/auth/api/signin/GoogleSignIn;',
             b'Lio/capawesome/capacitorjs/plugins/firebase/authentication/FirebaseAuthenticationPlugin;'}
 with zipfile.ZipFile(sys.argv[1]) as apk:
+    required_web = {'index.html','sports-hub.html','sports-hub.css','sports-hub.mjs',
+                    'sports-switch.js','sports-switch.css','sports/tennis.mjs',
+                    'sports/volleyball.mjs','sports/cricket.mjs'}
+    absent = [name for name in required_web if 'assets/public/'+name not in apk.namelist()]
+    if absent:
+        sys.exit('Missing multi-sport APK web assets: '+str(absent))
     for filename in apk.namelist():
         if not filename.startswith('classes') or not filename.endswith('.dex'):
             continue
